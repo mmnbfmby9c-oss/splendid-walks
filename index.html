@@ -330,6 +330,13 @@ body.has-now .toast{bottom:calc(170px + env(safe-area-inset-bottom,0px))}
 .gitem .st.done{color:var(--ok)}
 .gitem .st.part{color:var(--warn)}
 .gform{display:grid;gap:10px}
+.setupbox{display:grid;gap:12px;border:2px solid var(--red);border-radius:10px;padding:12px}
+.setuphead{display:flex;justify-content:space-between;gap:10px;align-items:baseline;flex-wrap:wrap}
+.setupstep{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start}
+.setupstep>div{display:grid;gap:6px;min-width:0}
+.setupstep textarea{min-height:64px}
+.sn{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--red);color:#fff;font-weight:700;font-size:.85rem}
+.setupbox .ok{color:var(--ink);font-weight:600}
 .sheetfoot{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin-top:12px}
 .nameline{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
 .nameline h2{min-width:0;flex:1}
@@ -487,6 +494,17 @@ body.has-now .toast{bottom:calc(170px + env(safe-area-inset-bottom,0px))}
   <div class="frame">
    <h2 id="guidetitle">Your guide</h2>
    <p class="sub">Add your own text and photos from the chapter. They're saved only on this device.</p>
+
+   <div class="setupbox" id="setupbox">
+    <div class="setuphead"><b id="setuptitle">Set up this walk</b><span class="st" id="setupstatus"></span></div>
+    <div class="setupstep"><span class="sn">1</span><div><label class="label" for="setuppaste">Paste the whole chapter</label>
+     <textarea id="setuppaste" rows="3" placeholder="Tap here, then Paste. It sorts into stops by itself."></textarea>
+     <div class="sub" id="setuptextmsg"></div></div></div>
+    <div class="setupstep"><span class="sn">2</span><div><span class="label">Add the photo pages</span>
+     <label class="btn primary" for="setupfiles" id="setupfileslabel">Choose photo page screenshots</label>
+     <input type="file" id="setupfiles" accept="image/*" multiple hidden>
+     <div class="sub" id="setupphotomsg"></div></div></div>
+   </div>
 
    <div class="gitem">
     <svg class="ic"><use href="#i-text"/></svg>
@@ -1544,13 +1562,14 @@ function typing(){ const a=document.activeElement; return a && a.matches && a.ma
 function renderAll(){ if(typing()){ renderPending=true; return; } renderPending=false; renderMeta(); renderMapCard(); renderSteps(); renderNav(); renderBookStatus(); }
 document.addEventListener('focusout',()=>{ setTimeout(()=>{ if(renderPending && !typing()) renderAll(); },0); });
 function renderBookStatus(){
+  try{ renderSetup(); }catch(e){}
   const total=walk.stops.length, n=walk.stops.filter(s=>bookFor(s.k)).length;
   const np=walk.stops.filter(s=>(bphotos[s.k]||[]).length).length;
   const pages=Object.keys(BOOK_PHOTO_PAGES[walk.id]||{}), donePages=pages.filter(pagesDone).length;
   const ts=$('#textstatus'), ps=$('#photostatus');
   ts.textContent = n ? (n===total?`On all ${total} stops`:`On ${n} of ${total} stops`) : 'Not added yet';
   ts.className = 'st'+(n===total?' done':n?' part':'');
-  ps.textContent = pages.length ? (donePages===pages.length?`All ${pages.length} photo pages added · ${np} stops`:np?`${donePages} of ${pages.length} photo pages added`:'Not added yet') : (np?`On ${np} stops`:'Not added yet');
+  ps.textContent = pages.length ? (donePages===pages.length?`${pages.length>1?'All '+pages.length+' photo pages':'Photo page'} added · ${np} stops`:np?`${donePages} of ${pages.length} photo pages added`:'Not added yet') : (np?`On ${np} stops`:'Not added yet');
   ps.className = 'st'+(pages.length && donePages===pages.length?' done':np?' part':'');
   $('#bookclear').hidden = !n; $('#photoclear').hidden = !np;
   $('#guidedot').hidden = n>0 && (!pages.length || donePages===pages.length);
@@ -1627,7 +1646,7 @@ document.addEventListener('input',e=>{
 
 
 /* ---------- Your guide sheet ---------- */
-function openGuide(){ $('#guidesheet').hidden=false; document.body.style.overflow='hidden'; fillPageSelect(); renderBookStatus(); pickVoice(); setTimeout(()=>$('#guideclose').focus(),50); }
+function openGuide(){ ['setuptextmsg','setupphotomsg'].forEach(id=>delete $('#'+id).dataset.live); $('#guidesheet').hidden=false; document.body.style.overflow='hidden'; fillPageSelect(); renderBookStatus(); pickVoice(); setTimeout(()=>$('#guideclose').focus(),50); }
 function closeGuide(){ $('#guidesheet').hidden=true; document.body.style.overflow=''; $('#guidebtn').focus(); }
 $('#guidebtn').onclick=openGuide;
 function syncPanelButtons(){
@@ -1653,15 +1672,21 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !$('#guidesheet'
 /* ---------- Guide text panel ---------- */
 $('#bookbtn').onclick=()=>{ const f=$('#bookform'); f.hidden=!f.hidden; if(!f.hidden){ $('#photoform').hidden=true; $('#voiceform').hidden=true; $('#backupform').hidden=true; $('#bookpaste').focus(); } syncPanelButtons(); };
 $('#bookcancel').onclick=()=>{ $('#bookform').hidden=true; $('#bookpaste').value=''; syncPanelButtons(); };
-$('#booksort').onclick=async()=>{
-  const raw=$('#bookpaste').value; if(raw.trim().length<200){ toast('Paste the chapter text first.'); return; }
+async function sortChapter(raw){
   const order=walk.steps.map(s=>s.to);
   const r=splitBook(raw, order, BOOK_MARKS[walk.id]||{});
   const got=Object.keys(r.sections);
-  if(!got.length){ toast("Couldn't find any stop names in that text."); return; }
+  if(!got.length) return {got:0,total:order.length,r};
   book={...book, ...r.sections};
-  $('#bookpaste').value=''; $('#bookform').hidden=true; syncPanelButtons();
   await saveBook(); renderAll();
+  return {got:got.length,total:order.length,r};
+}
+$('#booksort').onclick=async()=>{
+  const raw=$('#bookpaste').value; if(raw.trim().length<200){ toast('Paste the chapter text first.'); return; }
+  const order=walk.steps.map(s=>s.to);
+  const {got:gotN,r}=await sortChapter(raw); const got=Object.keys(r.sections);
+  if(!gotN){ toast("Couldn't find any stop names in that text."); return; }
+  $('#bookpaste').value=''; $('#bookform').hidden=true; syncPanelButtons();
   const miss=r.missing.map(k=>stopBy(k)).filter(Boolean);
   const shared=order.filter((k,i)=>i>0 && r.sections[k] && r.sections[k]===r.sections[order[i-1]]).map(k=>stopBy(k).name);
   const res=$('#bookresult'); res.hidden=false;
@@ -1677,6 +1702,17 @@ $('#bookclear').onclick=async e=>{
 };
 
 /* ---------- Guide photo panel ---------- */
+async function savePicturesTo(tiles, page){
+  const groups={}; tiles.forEach(t=>{ if(t.stop) (groups[t.stop]=groups[t.stop]||[]).push({src:t.src,page}); });
+  let ok=0; const fin={};
+  for(const k of Object.keys(groups)){
+    const keep=(bphotos[k]||[]).filter(im=> page===null || im.page!==page);
+    bphotos[k]=[...keep,...groups[k]]; fin[k]=bphotos[k];
+    if(await savePhotos(k)) ok++;
+  }
+  Object.assign(bphotos,fin);
+  return ok;
+}
 let pending=[];   // [{src, stop}]
 function stopOptions(sel){
   return `<option value="">Skip this one</option>`+walk.stops.map(s=>`<option value="${esc(s.k)}" ${s.k===sel?'selected':''}>${esc(s.pub?'Pub':s.k)} · ${esc(s.name)}</option>`).join('');
@@ -1728,21 +1764,73 @@ $('#photofile').addEventListener('change',async e=>{
 document.addEventListener('change',e=>{ const i=e.target.dataset&&e.target.dataset.tile; if(i===undefined) return; pending[i].stop=e.target.value; e.target.closest('.tile').classList.toggle('skip',!e.target.value); });
 $('#photoadd').onclick=async()=>{
   const p=$('#photopage').value, page = p==='other' ? null : (/^\d+$/.test(p) ? Number(p) : p);
-  const groups={}; pending.forEach(t=>{ if(t.stop) (groups[t.stop]=groups[t.stop]||[]).push({src:t.src,page}); });
-  const ks=Object.keys(groups); if(!ks.length){ toast('Choose a stop for at least one picture.'); return; }
+  if(!pending.some(t=>t.stop)){ toast('Choose a stop for at least one picture.'); return; }
   $('#photoadd').disabled=true;
-  let ok=0; const fin={};
-  for(const k of ks){
-    const keep=(bphotos[k]||[]).filter(im=> page===null || im.page!==page);
-    bphotos[k]=[...keep,...groups[k]]; fin[k]=bphotos[k];
-    if(await savePhotos(k)) ok++;
-  }
-  Object.assign(bphotos,fin);
+  const ok=await savePicturesTo(pending, page);
   $('#photoadd').disabled=false;
   const n=pending.filter(t=>t.stop).length;
   pending=[]; renderTiles(); $('#photopage').value=''; fillPageSelect(); renderAll();
   $('#photomsg').textContent = ok ? `Added ${n} picture${n>1?'s':''} to ${ok} stop${ok>1?'s':''}. Choose the next photo page, or close.` : "The pictures couldn't be saved.";
 };
+/* ---------- One-step setup ---------- */
+function renderSetup(){
+  if(!$('#setupbox')) return;
+  $('#setuptitle').textContent=`Set up Walk ${walk.id}`;
+  const total=walk.stops.length, n=walk.stops.filter(s=>bookFor(s.k)).length;
+  const pages=Object.keys(BOOK_PHOTO_PAGES[walk.id]||{}), done=pages.filter(pagesDone).length;
+  const textDone=n===total, photosDone=!pages.length||done===pages.length;
+  $('#setupstatus').textContent = textDone&&photosDone ? 'All set ✓' : '';
+  $('#setupstatus').className='st'+(textDone&&photosDone?' done':'');
+  if(!$('#setuptextmsg').dataset.live) $('#setuptextmsg').innerHTML = n ? `<span class="ok">✓ Text on ${n} of ${total} stops</span>` : '';
+  if(!$('#setupphotomsg').dataset.live) $('#setupphotomsg').innerHTML = !pages.length ? 'This walk has no photo pages.' : done===pages.length ? `<span class="ok">✓ All ${pages.length} photo page${pages.length>1?'s':''} added</span>` : `${pages.length} photo page${pages.length>1?'s':''} in this chapter${done?` · ${done} added`:''}. Choose ${pages.length>1?'them all at once':'it'}.`;
+  $('#setupfileslabel').textContent = pages.length>1 ? 'Choose photo page screenshots' : 'Choose photo page screenshot';
+}
+let setupBusy=false;
+async function setupText(){
+  const ta=$('#setuppaste'), raw=ta.value;
+  if(setupBusy || raw.trim().length<200) return;
+  setupBusy=true;
+  const {got,total}=await sortChapter(raw);
+  setupBusy=false;
+  const m=$('#setuptextmsg'); m.dataset.live='1';
+  if(!got){ m.textContent="Couldn't find this walk's stop names in that text. Is it the right chapter?"; return; }
+  ta.value=''; ta.blur();
+  m.innerHTML=`<span class="ok">✓ Sorted into ${got} of ${total} stops</span>`;
+  renderSetup();
+}
+$('#setuppaste').addEventListener('paste',()=>setTimeout(setupText,50));
+$('#setuppaste').addEventListener('input',()=>{ clearTimeout(window._stT); window._stT=setTimeout(setupText,700); });
+$('#setupfiles').addEventListener('change',async e=>{
+  const files=[...e.target.files]; e.target.value=''; if(!files.length) return;
+  // Screenshots are named and dated in the order they were taken, which is page order.
+  files.sort((a,b)=>(a.lastModified-b.lastModified)||a.name.localeCompare(b.name,undefined,{numeric:true}));
+  const m=$('#setupphotomsg'); m.dataset.live='1';
+  const map=BOOK_PHOTO_PAGES[walk.id]||{}, pages=Object.keys(map);
+  let queue=pages.filter(p=>!pagesDone(p)); if(queue.length<files.length) queue=pages.slice();
+  const lines=[]; let check=null;
+  for(let i=0;i<files.length;i++){
+    m.textContent=`Finding the pictures… (${i+1} of ${files.length})`;
+    let tiles=[]; try{ tiles=await cutPhotos(files[i]); }catch(err){ lines.push(`Screenshot ${i+1}: couldn't open it. If it's in iCloud, open it in Photos first so it downloads.`); continue; }
+    if(!tiles.length){ lines.push(`Screenshot ${i+1}: no pictures found. Is it a photo page?`); continue; }
+    // the first page still to do whose number of pictures matches
+    const pi=queue.findIndex(p=>map[p].length===tiles.length);
+    if(pi<0){ check=check||{tiles,file:i+1}; lines.push(`Screenshot ${i+1}: found ${tiles.length} pictures but couldn't tell which page it is.`); continue; }
+    const p=queue.splice(pi,1)[0]; tiles.forEach((t,ix)=>t.stop=map[p][ix]);
+    const page=/^\d+$/.test(p)?Number(p):p;
+    await savePicturesTo(tiles,page);
+    lines.push(`✓ ${/^\d+$/.test(p)?'Page '+p:p}: ${tiles.length} pictures added to their stops`);
+  }
+  renderAll();
+  m.innerHTML=lines.map(l=>l.startsWith('✓')?`<span class="ok">${esc(l)}</span>`:esc(l)).join('<br>');
+  if(check){
+    // hand the odd one over to the photo panel so it can be matched by hand
+    $('#photoform').hidden=false; $('#bookform').hidden=true; fillPageSelect(); $('#photopage').value='other';
+    pending=check.tiles; pending.forEach(t=>delete t.stop); renderTiles();
+    $('#photomsg').textContent=`Screenshot ${check.file}: choose the stop for each picture, then tap Add to stops.`;
+    syncPanelButtons(); m.innerHTML+='<br>Match that one by hand under Guide photos, below.';
+  }
+  renderSetup();
+});
 $('#photoclear').onclick=async e=>{
   const b=e.currentTarget;
   if(!b.dataset.confirm){ b.dataset.confirm='1'; b.textContent='Tap again to remove all guide photos'; setTimeout(()=>{ delete b.dataset.confirm; b.textContent='Remove all guide photos'; },3000); return; }

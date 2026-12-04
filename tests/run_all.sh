@@ -11,4 +11,6 @@ for t in run2 coffee2 search2 openlist gest3 voice4 audio2b shots jump parts ban
 done
 res=$(cd "$OUT" && timeout 240 python3 "$OLDPWD/tests/walk2.py" "$APP" "${GUIDE_TEXT2:-none}" 2>&1)
 if echo "$res" | grep -qiE "Traceback|errors \[[^]]"; then echo "FAIL  walk2"; echo "$res" | tail -5; fail=1; else echo "ok    walk2"; fi
+res=$(cd "$OUT" && timeout 200 python3 "$OLDPWD/tests/setup.py" "$APP" 2 "${GUIDE_TEXT2:-none}" 2>&1)
+if echo "$res" | grep -qiE "Traceback|errors \[[^]]"; then echo "FAIL  setup"; echo "$res" | tail -5; fail=1; else echo "ok    setup"; fi
 echo "Screenshots: $OUT"; exit $fail
