@@ -1722,7 +1722,7 @@ $('#photofile').addEventListener('change',async e=>{
   $('#photomsg').textContent='Finding the pictures…'; pending=[]; renderTiles();
   try{ pending=await cutPhotos(f); }catch(err){ pending=[]; $('#photomsg').textContent="Couldn't open that picture. If it's stored in iCloud, it may not have downloaded: open it in Photos or Files first (wait for it to download fully), then try again."; return; }
   if(!pending.length){ $('#photomsg').textContent="Couldn't find any pictures in that screenshot. Use a screenshot of one of the guide's photo pages."; return; }
-  $('#photomsg').textContent=`Found ${pending.length} picture${pending.length>1?'s':''}. Check each one is matched to the right stop, then tap Add to stops.`;
+  { const g=(BOOK_PHOTO_PAGES[walk.id]||{})[$('#photopage').value]||[], n=pending.length, all=n>0&&g.length>=n; $('#photomsg').textContent = all ? `Found ${n} picture${n>1?'s':''}, already matched to their stops. Just tap Add to stops.` : `Found ${n} picture${n>1?'s':''}. Choose the stop for any picture without one, then tap Add to stops.`; }
   renderTiles();
 });
 document.addEventListener('change',e=>{ const i=e.target.dataset&&e.target.dataset.tile; if(i===undefined) return; pending[i].stop=e.target.value; e.target.closest('.tile').classList.toggle('skip',!e.target.value); });
