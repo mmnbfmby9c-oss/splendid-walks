@@ -135,6 +135,8 @@ a.coffeerow .cupdisc{width:26px;height:26px;border-radius:50%;background:var(--g
 a.coffeerow .cupdisc .ic{width:15px;height:15px;stroke:var(--navy)}
 a.coffeerow .ct{flex:1;min-width:0;font:italic 600 .98rem var(--display)}
 a.coffeerow small{color:var(--muted);font-size:.76rem}
+a.wcrow{border-color:var(--navy)}
+a.coffeerow .wcdisc{background:var(--navy);color:#F3EEE3;font:700 .62rem var(--body);letter-spacing:.02em}
 a.coffeerow .ic.out{width:14px;height:14px;stroke:var(--muted)}
 a.coffee{justify-self:start;font-size:.8rem;color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--line)}
 a.coffee:hover{color:var(--ink)}
@@ -826,6 +828,17 @@ const COFFEE = {1:{
   "16":{t:"Tea and coffee right here", at:[51.47173,-0.00022]}
 }};
 const coffeeFor = k => (COFFEE[walk.id]||{})[k];
+/* Public toilets near a stop: {t, at:[lat,lng]}. Shown as a small WC badge on the pin, a row on the card, and read aloud. */
+const TOILETS = {103:{
+  "2":{t:"Free toilets inside Selfridges. Out of hours: the 24-hour loo on Balderton Street, opposite", at:[51.5144,-0.1528]},
+  "8":{t:"Customer toilets inside Fortnum & Mason", at:[51.5084,-0.1383]},
+  "10":{t:"Customer toilets in Liberty's basement", at:[51.5139,-0.1400]},
+  "12":{t:"Toilets inside Piccadilly Circus tube station", at:[51.5099,-0.1342]},
+  "13":{t:"Public toilets at 5–6 Leicester Square, 8am to 10pm", at:[51.5107,-0.1302]},
+  "14":{t:"Public toilets in Trafalgar Square", at:[51.5082,-0.1283]},
+  "15":{t:"Jubilee Hall toilets, 8am to 7:30pm (Covent Garden's own are closed)", at:[51.5114,-0.1221]}
+}};
+const toiletFor = k => (TOILETS[walk.id]||{})[k];
 
 /* ---------- Background sketch streets (fitted to Google place positions, Nov 2026; simplified) ---------- */
 const STREETS = [
@@ -1173,6 +1186,7 @@ function buildChunks(k){
   const bodyStart=chunks.length; let body=[];
   if(sh) chunks.push(`You heard about this with ${sh.name}, a moment ago.`);
   else { body=splitSentences(bt ? bookParts(k).rest : s.note); chunks.push(...body); }
+  if(toiletFor(k)) chunks.push('For the loo: '+toiletFor(k).t.replace(/–/g,' to ')+'.');
   const nx=walk.steps[i+1];
   if(nx && i===pt.to) chunks.push(`That's the end of part ${pt.n}. A good moment for a break. When you're ready, next: `+nx.t+' Press Next when you arrive.');
   else if(nx) chunks.push('Next: '+nx.t+' Press Next when you arrive.');
@@ -1304,6 +1318,7 @@ function stopCard(k, opts={}){
     ${(bphotos[k]||[]).length?`<div class="bphotos">${bphotos[k].map((im,ix)=>`<figure class="bph"><button class="bphbtn" data-act="bzoom" data-k="${esc(k)}" data-i="${ix}" aria-label="Enlarge guide photo"><img src="${im.src}" alt="Guide photo of ${esc(s.name)}"></button><figcaption><span>Guide photo${im.page?` · p.${im.page}`:''}</span><button class="rm" data-act="brm" data-k="${esc(k)}" data-i="${ix}">Remove</button></figcaption></figure>`).join('')}</div>`:''}
     ${step?`<div class="direction"><p class="t">${step.d?'<span class="detour">Short detour</span> ':''}<b>How to get there ·</b>${esc(step.t)}</p><a class="dirlink" href="${ri.url}" target="_blank" rel="noopener"><svg class="ic"><use href="#i-route"/></svg><span>Route in Google Maps</span><small>${ri.n>1?`Steps ${ri.a}–${ri.b}`:'This stop'}</small><svg class="ic" style="stroke:var(--muted);width:14px;height:14px"><use href="#i-out"/></svg></a></div>`:''}
     ${coffeeFor(k)?`<a class="coffeerow" href="https://www.google.com/maps/search/coffee/@${coffeeFor(k).at[0]},${coffeeFor(k).at[1]},18z" target="_blank" rel="noopener"><span class="cupdisc"><svg class="ic"><use href="#i-coffee"/></svg></span><span class="ct">${esc(coffeeFor(k).t)}</span><small>Opens Maps</small><svg class="ic out"><use href="#i-out"/></svg></a>`:''}
+    ${toiletFor(k)?`<a class="coffeerow wcrow" href="https://www.google.com/maps/search/?api=1&query=${toiletFor(k).at[0]},${toiletFor(k).at[1]}" target="_blank" rel="noopener"><span class="cupdisc wcdisc">WC</span><span class="ct">${esc(toiletFor(k).t)}</span><small>Opens Maps</small><svg class="ic out"><use href="#i-out"/></svg></a>`:''}
   </article>`;
 }
 
@@ -1350,7 +1365,7 @@ function drawMap(){
   walk.stops.forEach(s=>{ const [x,y]=P([s.lat,s.lng]);
     h+= s.pub
       ? `<g class="pin" data-k="${esc(s.k)}" data-xy="${x},${y}" tabindex="0" role="button" aria-label="${esc(s.name)}"><path d="M-13 -13 H13 M-9 -13 V-8 M9 -13 V-8" stroke="var(--ink)" stroke-width="1.6" fill="none"/><rect class="sign" x="-14" y="-8" width="28" height="17" rx="4" fill="var(--salmon)" stroke="var(--ink)" stroke-width="1.5"/><text y="4" text-anchor="middle" fill="var(--salmon-ink)" style="font-style:italic;font-size:10px">pub</text></g>`
-      : `<g class="pin" data-k="${esc(s.k)}" data-xy="${x},${y}" tabindex="0" role="button" aria-label="Stop ${esc(s.k)}: ${esc(s.name)}"><circle class="disc" r="12" fill="var(--red)" stroke="var(--surface)" stroke-width="2"/><text y="4" text-anchor="middle" fill="var(--red-ink)">${esc(s.k)}</text><g class="spk" transform="translate(-11.5 11.5)"><circle r="7.5" fill="var(--navy)" stroke="var(--gold)" stroke-width="1.2"/><path d="M-3.6 -1.4h1.6l2.2-1.8v6.4l-2.2-1.8h-1.6Z M1.6 -1.6a2.6 2.6 0 0 1 0 3.6" fill="none" stroke="#F3EEE3" stroke-width="1" stroke-linejoin="round"/></g>${coffeeFor(s.k)?`<g class="cupbadge" transform="translate(11.5 -11.5)"><circle r="7.5" fill="var(--gold)" stroke="var(--surface)" stroke-width="1.5"/><path d="M-3.6 -2.2 h6 v3.2 a3 3 0 0 1 -6 0 Z M2.4 -1.3 h1 a1.5 1.5 0 0 1 0 3 h-1" fill="none" stroke="var(--navy)" stroke-width="1.2" stroke-linejoin="round"/></g>`:''}</g>`;
+      : `<g class="pin" data-k="${esc(s.k)}" data-xy="${x},${y}" tabindex="0" role="button" aria-label="Stop ${esc(s.k)}: ${esc(s.name)}"><circle class="disc" r="12" fill="var(--red)" stroke="var(--surface)" stroke-width="2"/><text y="4" text-anchor="middle" fill="var(--red-ink)">${esc(s.k)}</text><g class="spk" transform="translate(-11.5 11.5)"><circle r="7.5" fill="var(--navy)" stroke="var(--gold)" stroke-width="1.2"/><path d="M-3.6 -1.4h1.6l2.2-1.8v6.4l-2.2-1.8h-1.6Z M1.6 -1.6a2.6 2.6 0 0 1 0 3.6" fill="none" stroke="#F3EEE3" stroke-width="1" stroke-linejoin="round"/></g>${coffeeFor(s.k)?`<g class="cupbadge" transform="translate(11.5 -11.5)"><circle r="7.5" fill="var(--gold)" stroke="var(--surface)" stroke-width="1.5"/><path d="M-3.6 -2.2 h6 v3.2 a3 3 0 0 1 -6 0 Z M2.4 -1.3 h1 a1.5 1.5 0 0 1 0 3 h-1" fill="none" stroke="var(--navy)" stroke-width="1.2" stroke-linejoin="round"/></g>`:''}${toiletFor(s.k)?`<g class="wcbadge" transform="translate(11.5 11.5)"><circle r="7.5" fill="var(--navy)" stroke="var(--surface)" stroke-width="1.5"/><text y="2.6" text-anchor="middle" fill="#F3EEE3" style="font-size:6.5px;font-weight:700;font-style:normal">WC</text></g>`:''}</g>`;
   });
   h+=`<g id="me" hidden><circle class="acc" r="10"/><g class="medot"><circle r="11" class="halo"/><circle r="7" class="core"/></g></g>`;
   svg.innerHTML=h; setVB(); markPins();
@@ -1590,6 +1605,7 @@ function norm(s){ return s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'')
 function search(q){
   q=norm(q.trim()); if(!q) return [];
   if(/^(coffee|cafe|cafes|coffees|☕)$/.test(q)) return walk.stops.filter(s=>coffeeFor(s.k));
+  if(/^(toilets?|loos?|wc|washrooms?|bathrooms?|restrooms?|lavatory|lavatories)$/.test(q)) return walk.stops.filter(s=>toiletFor(s.k));
   const words=q.split(/\s+/);
   return walk.stops.map(s=>{ const i=stepFor(s.k); const hay=norm([s.k,s.name,s.note,s.tags,i>=0?walk.steps[i].t:'',bookFor(s.k),coffeeFor(s.k)?'coffee cafe '+coffeeFor(s.k).t:''].join(' '));
     if(!words.every(w=>hay.includes(w))) return null;
@@ -1599,7 +1615,7 @@ const qi=$('#q'), res=$('#results');
 qi.addEventListener('input',()=>{ const r=search(qi.value);
   if(!qi.value.trim()){ res.hidden=true; markPins(); return; }
   res.hidden=false;
-  res.innerHTML = r.length ? r.map(s=>`<button data-act="pick" data-k="${esc(s.k)}"><span class="badge ${s.pub?'pub':''}">${esc(label(s))}</span><span style="min-width:0">${esc(s.name)}<small>${/coff|caf/i.test(qi.value)&&coffeeFor(s.k)?'☕ '+esc(coffeeFor(s.k).t):esc(s.note.slice(0,80))+'…'}</small></span></button>`).join('') : `<div style="padding:10px 12px;color:var(--muted)">No stops match “${esc(qi.value)}”.</div>`;
+  res.innerHTML = r.length ? r.map(s=>`<button data-act="pick" data-k="${esc(s.k)}"><span class="badge ${s.pub?'pub':''}">${esc(label(s))}</span><span style="min-width:0">${esc(s.name)}<small>${/coff|caf/i.test(qi.value)&&coffeeFor(s.k)?'☕ '+esc(coffeeFor(s.k).t):/toil|loo|wc|wash|bath|rest|lav/i.test(qi.value)&&toiletFor(s.k)?'WC · '+esc(toiletFor(s.k).t):esc(s.note.slice(0,80))+'…'}</small></span></button>`).join('') : `<div style="padding:10px 12px;color:var(--muted)">No stops match “${esc(qi.value)}”.</div>`;
   markPins(new Set(r.map(s=>s.k)));
 });
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'){ const l=document.querySelector('.light'); if(l) l.remove(); } });
