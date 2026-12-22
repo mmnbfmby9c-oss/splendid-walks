@@ -164,6 +164,27 @@ a.coffee:hover{color:var(--ink)}
 .tabwarn .linkbtn{color:#F3EEE3;text-decoration:underline;margin-left:6px}
 .nearchip{position:absolute;left:10px;top:10px;max-width:calc(100% - 70px);border:1px solid var(--gold);background:var(--surface);color:var(--ink);border-radius:99px;padding:7px 12px;font:600 .82rem var(--body);box-shadow:0 1px 4px rgba(15,18,40,.18);cursor:pointer;text-align:left}
 .nearchip.on{background:var(--switch-on);color:#F3EEE3}
+#me.stale .core{fill:#9A968C}
+#me.stale .acc{fill:rgba(138,129,112,.12);stroke:rgba(138,129,112,.5)}
+#me .meline{stroke:#2F80ED;stroke-width:2.5;stroke-dasharray:4 5;vector-effect:non-scaling-stroke;fill:none}
+#me.stale .meline{stroke:#8A8170}
+.nsbar{margin-top:10px;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px;color:var(--ink)}
+.nsbar[hidden]{display:none}
+.nsbar .nsrow{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.nsbar .nslbl{font:600 .72rem var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.nsbar .nsname{font:italic 600 1.15rem var(--display);line-height:1.2;overflow-wrap:anywhere}
+.nsbar .nsdist{font:700 1.3rem var(--display);text-align:right;white-space:nowrap}
+.nsbar .nsdir{font-size:.78rem;color:var(--muted);text-align:right}
+.nsbar .nsbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.nsbar .nsbtns>*{border-radius:22px;padding:9px 10px;font:600 .9rem var(--body);display:flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--navy);text-decoration:none;cursor:pointer;min-height:44px}
+.nsbar .nsplay{background:var(--navy);color:var(--on-navy)}
+.nsbar .nsgo{background:var(--surface);color:var(--ink)}
+.nsbar.near{border:2px solid var(--ok);background:color-mix(in srgb,var(--ok) 8%,var(--surface))}
+.nsbar.near .nslbl{color:var(--ok)}
+.nsbar.lost{border:1.5px solid var(--warn)}
+.nsbar .nslost{display:flex;align-items:center;gap:10px;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:.85rem}
+.nsbar .nslost b{color:var(--warn)}
+.nsbar .nsfind{margin-left:auto;border-radius:18px;padding:6px 12px;border:1px solid var(--warn);background:var(--surface);color:var(--warn);font:600 .82rem var(--body);cursor:pointer;white-space:nowrap}
 .attrib{position:absolute;right:6px;bottom:4px;font-size:.62rem;color:var(--muted);background:color-mix(in srgb,var(--surface) 75%,transparent);padding:1px 5px;border-radius:4px}
 .attrib a{color:inherit}
 .maphint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(20,24,52,.82);color:#F3EEE3;padding:10px 16px;border-radius:20px;font-size:.9rem;pointer-events:none;opacity:0;transition:opacity .2s;white-space:nowrap;max-width:calc(100% - 24px)}
@@ -460,6 +481,7 @@ body.has-now .toast{bottom:calc(170px + env(safe-area-inset-bottom,0px))}
           <button type="button" class="nearchip" id="nearchip" hidden></button>
           <div class="attrib">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></div>
         </div>
+        <div class="nsbar" id="nsbar" hidden aria-live="polite"></div>
         <div class="mapnote">Red pins are numbered stops, salmon signs are pubs, the blue dot is you. Use two fingers to move the map. “Route in Google Maps” on any stop opens turn-by-turn directions.</div>
       </div>
       <div id="mapcard" class="mapside"></div>
@@ -1215,6 +1237,7 @@ function playFrom(i){
   keepAwake(true); syncAudioUI();
 }
 function speakStop(k, withDir=true, from){
+  try{ nsHeard.add(walk.id+':'+k); }catch(e){}
   if(!('speechSynthesis' in window)){ toast("Read-aloud isn't supported in this browser."); return; }
   const built=buildChunks(k,withDir);
   const start = from!=null ? from : (resumeAt[k]||0);
@@ -1473,6 +1496,10 @@ function updateMe(){
   const g=svg.querySelector('#me'); if(!g) return;
   if(!me){ g.setAttribute('hidden',''); return; }
   g.removeAttribute('hidden'); const [x,y]=P([me.lat,me.lng]), u=upp();
+  g.classList.toggle('stale', meStale());
+  let ln=g.querySelector('.meline'); if(!ln){ ln=document.createElementNS('http://www.w3.org/2000/svg','line'); ln.setAttribute('class','meline'); g.insertBefore(ln,g.firstChild); }
+  const ti=nsTarget(), ts=ti>=0&&stopBy(walk.steps[ti].to);
+  if(ts && distM(me,ts)>25 && distM(me,ts)<3000){ const [tx,ty]=P([ts.lat,ts.lng]); ln.setAttribute('x1',x); ln.setAttribute('y1',y); ln.setAttribute('x2',tx); ln.setAttribute('y2',ty); ln.removeAttribute('hidden'); } else ln.setAttribute('hidden','');
   g.querySelector('.medot').setAttribute('transform',`translate(${x} ${y}) scale(${u})`);
   const acc=g.querySelector('.acc'); acc.setAttribute('cx',x); acc.setAttribute('cy',y); acc.setAttribute('r',Math.max(me.acc,5)/M_PER_UNIT(me.lat));
   g.parentNode.appendChild(g);
@@ -1488,7 +1515,44 @@ function nearText(){
   const m=dc<1000?`${Math.round(dc/10)*10} m`:`${(dc/1000).toFixed(1)} km`;
   return {t:`${nm(cur).replace(/^s/,'S')} is ${m} away`};
 }
-function renderNear(){ const c=$('#nearchip'), n=nearText(); if(!n){ c.hidden=true; return; } c.hidden=false; c.textContent=n.t; c.classList.toggle('on',!!n.on); c.dataset.act=n.act||''; }
+const nsHeard=new Set(), nsBeen=new Set(), nsChimed=new Set();
+const meStale=()=>!!me && Date.now()-lastFixAt>45000;
+/* The stop you're heading for: the current step's stop, or the one after once you've been there or heard it. */
+function nsTarget(){ const last=walk.steps.length-1; let i=walkIdx; const k=walk.steps[i].to;
+  const left=nsBeen.has(walk.id+':'+k) && me && !meStale() && distM(me,stopBy(k))>60;
+  if(i<last && (nsHeard.has(walk.id+':'+k) || left)) i++;
+  return i; }
+function compassWord(a,b){ const y=b.lat-a.lat, x=(b.lng-a.lng)*Math.cos(toRad(a.lat)); const ang=(Math.atan2(x,y)*180/Math.PI+360)%360;
+  return ['north','north-east','east','south-east','south','south-west','west','north-west'][Math.round(ang/45)%8]; }
+function fmtDist(d){ return d<1000?`${Math.max(10,Math.round(d/10)*10)} m`:`${(d/1000).toFixed(1)} km`; }
+function nsChime(){ try{ const C=window.AudioContext||window.webkitAudioContext; const c=nsChime.c||(nsChime.c=new C()); const t=c.currentTime;
+  [880,1320].forEach((f,i)=>{ const o=c.createOscillator(), g=c.createGain(); o.frequency.value=f; g.gain.setValueAtTime(0.0001,t+i*.18); g.gain.exponentialRampToValueAtTime(0.18,t+i*.18+.02); g.gain.exponentialRampToValueAtTime(0.0001,t+i*.18+.5); o.connect(g).connect(c.destination); o.start(t+i*.18); o.stop(t+i*.18+.55); }); }catch(e){}
+  try{ navigator.vibrate&&navigator.vibrate(120); }catch(e){} }
+function renderNear(){
+  const bar=$('#nsbar'); $('#nearchip').hidden=true; if(!bar) return;
+  const ti=nsTarget(), st=walk.steps[ti], s=stopBy(st.to); const key=walk.id+':'+s.k;
+  const label=s.pub?'Pub':'Stop '+s.k;
+  let cls='', lbl=`Next · ${label}`, dist='', dir='', lost='';
+  if(me){
+    const d=distM(me,s), tol=Math.max(20,Math.min(me.acc||20,30));
+    if(!meStale() && d<=tol){ nsBeen.add(key); }
+    dist=(meStale()?'≈ ':'')+fmtDist(d); dir=meStale()?'from where you were':(d<=tol?"you're here":`to the ${compassWord(me,s)}`);
+    if(!meStale() && d<=50){ cls='near'; lbl=`${d<=tol?"You're here":'Nearly there'} · ${label}`; if(!nsChimed.has(key)){ nsChimed.add(key); nsChime(); } }
+    if(meStale()){ cls='lost'; const mins=Math.max(1,Math.round((Date.now()-lastFixAt)/60000));
+      lost=`<div class="nslost"><span aria-hidden="true">📍</span><span><b>Location lost</b> · grey dot shows where you were, ${mins} min ago</span><button type="button" class="nsfind" data-ns="find">Find me</button></div>`; }
+  } else {
+    dir=locDenied?'location is off':'';
+    lost=`<div class="nslost"><span aria-hidden="true">📍</span><span>${locDenied?'<b>Location is off</b> for this site':'Show where you are and how far it is'}</span><button type="button" class="nsfind" data-ns="find">Find me</button></div>`;
+  }
+  const url=`https://www.google.com/maps/dir/?api=1&destination=${s.lat},${s.lng}&travelmode=walking`;
+  bar.className='nsbar '+cls; bar.hidden=false;
+  bar.innerHTML=`${lost}<div class="nsrow"><div style="min-width:0"><div class="nslbl">${esc(lbl)}</div><div class="nsname">${esc(s.name)}</div></div>${dist?`<div><div class="nsdist">${dist}</div><div class="nsdir">${esc(dir)}</div></div>`:''}</div>
+  <div class="nsbtns"><button type="button" class="nsplay" data-ns="listen" data-i="${ti}"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>Listen now</button><a class="nsgo" href="${url}" target="_blank" rel="noopener"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Walk me there</a></div>`;
+}
+$('#nsbar').addEventListener('click',e=>{ const b=e.target.closest('[data-ns]'); if(!b) return;
+  if(b.dataset.ns==='find'){ if(locDenied) toast('Turn location on in Settings › Privacy › Location Services › Safari Websites.'); startLocating(true); if(meWatch!=null && meStale()) restartLocating(); return; }
+  if(b.dataset.ns==='listen'){ const i=+b.dataset.i; if(i>walkIdx) goStep(i-walkIdx); const k=walk.steps[i].to; if(!(audio && audio.k===k)) speakStop(k); renderNear(); }
+});
 $('#nearchip').onclick=()=>{ if($('#nearchip').dataset.act==='next') goStep(1); else showMeAndStop(); };
 /* One-off view of you and the stop you're heading to. The map is never locked to you: move it freely afterwards. */
 function showMeAndStop(){
@@ -1501,19 +1565,28 @@ function showMeAndStop(){
   const cx=(a[0]+b[0])/2, cy=(a[1]+b[1])/2;
   vb={x:cx-w/2, y:cy-w/ar/2, w, h:w/ar}; setVB();
 }
+let locRetry=null, lastFixAt=0, locDenied=false;
 function startLocating(centre){
   if(!('geolocation' in navigator)){ toast("This phone can't share its location here."); return; }
   if(centre) wantShow=true;
-  if(meWatch!=null){ if(centre){ wantShow=false; showMeAndStop(); } return; }
-  $('#zme').classList.add('busy');
+  if(meWatch!=null){ if(centre){ if(me && Date.now()-lastFixAt<45000){ wantShow=false; showMeAndStop(); } else { restartLocating(); } } return; }
+  locDenied=false; $('#zme').classList.add('busy');
   meWatch=navigator.geolocation.watchPosition(p=>{
-    const first=!me; me={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy||50};
+    me={lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy||50}; lastFixAt=Date.now();
     $('#zme').classList.remove('busy'); $('#zme').classList.add('on'); try{ localStorage.setItem('loc-ok','1'); }catch(e){}
     updateMe(); renderNear(); if(wantShow){ wantShow=false; showMeAndStop(); }
-  },err=>{ $('#zme').classList.remove('busy'); navigator.geolocation.clearWatch(meWatch); meWatch=null;
-    toast(err.code===1?'Location is off for this site. Turn it on in Settings › Privacy › Location Services › Safari Websites.':"Couldn't find your location just now."); },
+  },err=>{ $('#zme').classList.remove('busy');
+    if(err.code===1){ navigator.geolocation.clearWatch(meWatch); meWatch=null; locDenied=true; renderNear();
+      toast('Location is off for this site. Turn it on in Settings › Privacy › Location Services › Safari Websites.'); return; }
+    // Slow or lost signal: keep the last dot (greyed) and quietly try again, never give up.
+    renderNear(); if(wantShow) toast("Can't get a GPS fix just now. Still trying…");
+    clearTimeout(locRetry); locRetry=setTimeout(restartLocating, 8000);
+  },
   {enableHighAccuracy:true, maximumAge:5000, timeout:20000});
 }
+function restartLocating(){ if(meWatch!=null){ try{ navigator.geolocation.clearWatch(meWatch); }catch(e){} meWatch=null; } startLocating(false); }
+setInterval(()=>{ if(me){ updateMe(); renderNear(); } }, 10000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden && meWatch!=null && Date.now()-lastFixAt>20000) restartLocating(); });
 $('#zme').onclick=()=>startLocating(true);
 try{ if(localStorage.getItem('loc-ok')==='1') startLocating(false); }catch(e){}
 
@@ -1561,7 +1634,7 @@ function renderWalkList(){ const cur=partOf(walkIdx).n;
     + (COMING>0?`<div class="soon">More walks coming as you add each chapter.</div>`:''); }
 function openWalks(){ renderWalkList(); $('#walksheet').hidden=false; document.body.style.overflow='hidden'; setTimeout(()=>{ const on=document.querySelector('#walklist .pt.on'); (on||document.querySelector('#walklist .pt'))?.focus(); },50); }
 function closeWalks(){ $('#walksheet').hidden=true; document.body.style.overflow=''; $('#banner').focus(); }
-function renderNav(){
+function renderNav(){ try{ renderNear(); if(me) updateMe(); }catch(e){}
   walkIdx=Math.max(0,Math.min(walk.steps.length-1,walkIdx)); renderBanner(); if(typeof renderNear==='function' && window.__mapReady) renderNear();
   const last=walk.steps.length-1, st=stopBy(walk.steps[walkIdx].to), pct=last?walkIdx/last*100:100;
   const bar=$('#stepbar');
