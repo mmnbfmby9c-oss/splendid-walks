@@ -1521,6 +1521,7 @@ const meStale=()=>!!me && Date.now()-lastFixAt>45000;
 function nsTarget(){ const last=walk.steps.length-1; let i=walkIdx; const k=walk.steps[i].to;
   const left=nsBeen.has(walk.id+':'+k) && me && !meStale() && distM(me,stopBy(k))>60;
   if(i<last && (nsHeard.has(walk.id+':'+k) || left)) i++;
+  else if(i<last && me && !meStale()){ const dk=distM(me,stopBy(k)); for(let j=i+1;j<=Math.min(last,i+3);j++){ const dn=distM(me,stopBy(walk.steps[j].to)); if(dn<=30 && dn<dk){ i=j; break; } } }
   return i; }
 function compassWord(a,b){ const y=b.lat-a.lat, x=(b.lng-a.lng)*Math.cos(toRad(a.lat)); const ang=(Math.atan2(x,y)*180/Math.PI+360)%360;
   return ['north','north-east','east','south-east','south','south-west','west','north-west'][Math.round(ang/45)%8]; }
