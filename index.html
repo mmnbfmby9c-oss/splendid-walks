@@ -828,7 +828,7 @@ const COFFEE = {1:{
   "16":{t:"Tea and coffee right here", at:[51.47173,-0.00022]}
 }};
 const coffeeFor = k => (COFFEE[walk.id]||{})[k];
-/* Public toilets near a stop: {t, at:[lat,lng]}. Shown as a small WC badge on the pin, a row on the card, and read aloud. */
+/* Public toilets near a stop: {t, at:[lat,lng]}. Shown as a small WC badge on the pin and a row on the card (not read aloud). */
 const TOILETS = {103:{
   "2":{t:"Free toilets inside Selfridges. Out of hours: the 24-hour loo on Balderton Street, opposite", at:[51.5144,-0.1528]},
   "8":{t:"Customer toilets inside Fortnum & Mason", at:[51.5084,-0.1383]},
@@ -1186,7 +1186,6 @@ function buildChunks(k){
   const bodyStart=chunks.length; let body=[];
   if(sh) chunks.push(`You heard about this with ${sh.name}, a moment ago.`);
   else { body=splitSentences(bt ? bookParts(k).rest : s.note); chunks.push(...body); }
-  if(toiletFor(k)) chunks.push('For the loo: '+toiletFor(k).t.replace(/–/g,' to ')+'.');
   const nx=walk.steps[i+1];
   if(nx && i===pt.to) chunks.push(`That's the end of part ${pt.n}. A good moment for a break. When you're ready, next: `+nx.t+' Press Next when you arrive.');
   else if(nx) chunks.push('Next: '+nx.t+' Press Next when you arrive.');
